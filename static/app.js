@@ -78,7 +78,7 @@ function wallet(){const u=S.user;document.getElementById('app').innerHTML=`<h2>�
  <section class="card"><b>💸 ${t('withdraw')}</b><div class="muted">Min ${fmt(S.config.min_withdraw)} MNR = $5</div>
  <input id="wamt" type="number" placeholder="500000"><button class="btn gold" onclick="act('/api/wallet/withdraw',{amount:Number(document.getElementById('wamt').value)})">${t('withdraw')}</button>
  ${S.withdrawals.map(w=>`<div class="row"><span>${fmt(w.amount)} MNR</span><span class="badge">${esc(w.status)}</span></div>`).join('')}</section>
- <section class="card"><h3>🪙 ${t('token')}</h3><p>${esc(S.config.coin_name)} (${esc(S.config.coin_symbol)})<br>${t('supply')}: ${fmt(S.config.total_supply)}</p><p class="muted">⚠️ ${t('note')}</p></section>
+
  <section class="card"><h3>${t('history')}</h3>${S.transactions.map(x=>`<div class="row"><span>${esc(x.kind)} <small class="muted">${esc(x.note||'')}</small></span><b style="color:${x.amount>=0?'#4ade80':'#f87171'}">${x.amount>=0?'+':''}${fmt(x.amount)}</b></div>`).join('')||'<p class="muted">—</p>'}</section>`}
 function profile(){const u=S.user;document.getElementById('app').innerHTML=`<h2>👤 ${t('profileT')}</h2>
  <section class="card"><div class="row"><img src="/static/logo.webp" style="width:72px;height:72px;border-radius:50%"><div>
