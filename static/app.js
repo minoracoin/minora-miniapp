@@ -72,12 +72,22 @@ window.shareRef=()=>{const u=S.user.referral_link;const txt=encodeURIComponent('
 function wallet(){const u=S.user;document.getElementById('app').innerHTML=`<h2>👛 ${t('walletT')}</h2>
  <section class="card balance"><div class="muted">${t('available')}</div><div class="amt">${fmt(u.balance)} MNR</div>
  <div class="muted">${t('pending')}: ${fmt(u.pending)} • ${t('mined')}: ${fmt(u.total_mined)}</div></section>
+ <section class="card"><b>🔁 ${lang==='ar'?'استبدال العملات':'Exchange coins'}</b>
+ <div class="muted" style="font-size:16px;margin:6px 0">1,000,000 MNR = <b>5 USDT</b> / <b>$5 TON</b></div>
+ <label class="muted">${lang==='ar'?'اختر عملة الاستبدال':'Choose payout coin'}</label>
+ <select id="wmethod" onchange="updConv()" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="usdt">💵 USDT — BNB Smart Chain (BEP20)</option>
+  <option value="ton">💎 TON — شبكة TON</option></select>
+ <input id="wamt" type="number" min="1000000" step="100000" placeholder="1000000" oninput="updConv()">
+ <div id="wconv" class="muted" style="margin:6px 0"></div>
+ <input id="waddr" placeholder="0x...">
+ <button class="btn gold" onclick="doWithdraw()">${lang==='ar'?'استبدال الآن':'Exchange now'}</button>
+ <p class="muted">${lang==='ar'?'الحد الأدنى 1,000,000 MNR. طلبك يُراجع ويُدفع يدويًا؛ قيمة TON تُحسب بسعرها وقت الدفع.':'Minimum 1,000,000 MNR. Requests are reviewed and paid manually; TON value is set at payout time.'}</p>
+ ${S.withdrawals.map(w=>`<div class="row"><span>${fmt(w.amount)} MNR → ${w.usd_value?('$'+w.usd_value):''} ${esc((w.method||'ton').toUpperCase())}</span><span class="badge">${esc(w.status)}</span></div>`).join('')}</section>
  <section class="card"><b>💎 TON</b><input id="ton" placeholder="UQ..." value="${esc(u.ton_address)}">
- <button class="btn" onclick="act('/api/wallet/ton',{address:document.getElementById('ton').value})">${t('connect')}</button>
- <p class="muted">TON Connect manifest: /tonconnect-manifest.json</p></section>
- <section class="card"><b>💸 ${t('withdraw')}</b><div class="muted">Min ${fmt(S.config.min_withdraw)} MNR = $5</div>
- <input id="wamt" type="number" placeholder="500000"><button class="btn gold" onclick="act('/api/wallet/withdraw',{amount:Number(document.getElementById('wamt').value)})">${t('withdraw')}</button>
- ${S.withdrawals.map(w=>`<div class="row"><span>${fmt(w.amount)} MNR</span><span class="badge">${esc(w.status)}</span></div>`).join('')}</section>
+ <button class="btn" onclick="act('/api/wallet/ton',{address:document.getElementById('ton').value})">${t('connect')}</button></section>
+ <section class="card"><b>💵 USDT (BNB / BEP20)</b><input id="bnb" placeholder="0x..." value="${esc(u.bnb_address||'')}">
+ <button class="btn" onclick="act('/api/wallet/bnb',{address:document.getElementById('bnb').value})">${t('connect')}</button></section>
 
  <section class="card"><h3>${t('history')}</h3>${S.transactions.map(x=>`<div class="row"><span>${esc(x.kind)} <small class="muted">${esc(x.note||'')}</small></span><b style="color:${x.amount>=0?'#4ade80':'#f87171'}">${x.amount>=0?'+':''}${fmt(x.amount)}</b></div>`).join('')||'<p class="muted">—</p>'}</section>`}
 function profile(){const u=S.user;document.getElementById('app').innerHTML=`<h2>👤 ${t('profileT')}</h2>
@@ -101,7 +111,7 @@ window.loadAdmin=async()=>{const j=await api('/api/admin/stats',{});const s=j.st
  <button class="btn ghost" onclick="delTask(${x.id})">🗑️</button></span></div>`).join('')}
  <h4>Pending tasks</h4>${j.pending_tasks.map(x=>`<div class="row"><span>#${x.id} user ${x.user_id} ${esc(x.title_en)} ${esc(x.proof||'')}</span><span>
  <button class="btn" onclick="reviewTask(${x.id},1)">✅</button><button class="btn ghost" onclick="reviewTask(${x.id},0)">❌</button></span></div>`).join('')||'—'}
- <h4>Withdrawals</h4>${j.withdrawals.filter(w=>w.status==='pending').map(w=>`<div class="row"><span>${w.user_id}: ${fmt(w.amount)} → ${esc(w.address)}</span><span>
+ <h4>Withdrawals</h4>${j.withdrawals.filter(w=>w.status==='pending').map(w=>`<div class="row"><span>${w.user_id}: ${fmt(w.amount)} MNR → $${w.usd_value||''} ${esc((w.method||'ton').toUpperCase())} ${esc(w.network||'')} ${esc(w.address)}</span><span>
  <button class="btn" onclick="reviewWd(${w.id},1)">✅ Paid</button><button class="btn ghost" onclick="reviewWd(${w.id},0)">❌</button></span></div>`).join('')||'—'}
  <h4>Users</h4>${j.users.slice(0,20).map(x=>`<div class="row"><span>${x.id} @${esc(x.username||'')} ${fmt(x.balance)} ${x.banned?'🚫':''}</span><span>
  <button class="btn ghost" onclick="adminUser(${x.id},${x.banned?0:1})">${x.banned?'Unban':'Ban'}</button>
@@ -116,6 +126,8 @@ window.adminTask=()=>act('/api/admin/task',{title_ar:ntAr.value,title_en:ntEn.va
 window.toggleTask=(id,active)=>{const x=S.tasks.find(t=>t.id===id);act('/api/admin/task',{...x,active:!!active})};
 window.delTask=id=>act('/api/admin/task',{id,delete:true});
 window.reviewTask=(id,approve)=>act('/api/admin/task-review',{id,approve:!!approve}).then(loadAdmin);
+window.updConv=()=>{const m=document.getElementById('wmethod').value,a=Number(document.getElementById('wamt').value||0);const usd=(a/200000).toFixed(2);document.getElementById('wconv').textContent=a?('≈ '+(m==='usdt'?usd+' USDT':'$'+usd+' TON')):'';document.getElementById('waddr').placeholder=m==='usdt'?'USDT BEP20: 0x...':'TON: UQ...'};
+window.doWithdraw=()=>{const m=document.getElementById('wmethod').value;act('/api/wallet/withdraw',{amount:Number(document.getElementById('wamt').value),method:m,address:document.getElementById('waddr').value})};
 window.reviewWd=(id,approve)=>act('/api/admin/withdraw-review',{id,approve:!!approve}).then(loadAdmin);
 window.adminUser=(user_id,banned)=>act('/api/admin/user',{user_id,banned:!!banned}).then(loadAdmin);
 window.adjustUser=user_id=>{const a=prompt('Amount (+/-)');if(a)act('/api/admin/user',{user_id,adjust:Number(a)}).then(loadAdmin)};
