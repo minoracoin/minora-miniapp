@@ -51,6 +51,8 @@ def init_db():
    ('شاهد إعلانًا واربح','Watch ad & earn','Rewarded ad','ads','',250,'ad','')]
   for a,b,d,k,u,r,v,ch in seed:
    c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)',(a,b,d,k,u,r,v,ch,now+7*86400 if k=='limited' else None,now))
+ if not c.execute("SELECT 1 FROM tasks WHERE url=?",('https://app.minemolive.com/invite/v2?r=B6D14T&ticket=',)).fetchone():
+  c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,NULL,?)',('نزّل التطبيق وتحقق بالوجه','Download app & verify face','نزّل تطبيق MineMo Live من الرابط، أكمل التحقق بالوجه وتفعيل الحساب، ثم أرسل إثبات الإتمام للمراجعة','social','https://app.minemolive.com/invite/v2?r=B6D14T&ticket=',20000,'manual','',time.time()))
  if not c.execute('SELECT 1 FROM announcements LIMIT 1').fetchone():
   c.execute('INSERT INTO announcements(text,created_at) VALUES(?,?)',(DEFAULTS['announcement'],time.time()))
  c.commit(); c.close()
