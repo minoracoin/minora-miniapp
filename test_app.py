@@ -40,7 +40,7 @@ try:
  check('task duplicate blocked',call('/api/tasks/complete',3,{'task_id':link['id'],'waited':11})[0]==400)
  u2=call('/api/state',2)[1]['user'];u1=call('/api/state',1)[1]['user']
  check('referral L1 reward',u2['referral_earnings']>=10000)
- check('referral L2 disabled',u1['referral_earnings']==0)
+ check('referral paid on open only',u1['referral_earnings']==10000 and u2['referral_earnings']==10000)
  # ads: unverified demo-complete blocked in prod; signed callback rewards once
  ext=call('/api/ads/start',1,{})[1]['external_id']
  check('unverified ad no reward',call('/api/ads/demo-complete',1,{'external_id':ext})[0]==400)

@@ -18,7 +18,7 @@ DEFAULTS={
  'coin_name':'MINORA','coin_symbol':'MNR','total_supply':'1000000000',
  'tap_reward':'1','energy_max':'1000','energy_regen_per_sec':'1',
  'referral_reward':'10000','referral_l1_pct':'10','referral_l2_pct':'0','referral_l3_pct':'0',
- 'referral_qualify':'first_task','ad_reward':'250','ad_daily_limit':'10',
+ 'referral_qualify':'register','ad_reward':'250','ad_daily_limit':'10',
  'min_withdraw':'500000','withdraw_enabled':'1','deposit_enabled':'0',
  'daily_rewards':'100,150,250,400,600,900,1500','announcement':'Welcome to MINORA! Tap, Mine, Earn, Grow. MNR are internal reward points until official launch.'}
 RATE={}
@@ -56,6 +56,10 @@ def init_db():
   if not c.execute("SELECT 1 FROM tasks WHERE kind='channel'").fetchone():
    c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,NULL,?)',('انضم لقناة MINORA','Join MINORA channel','انضم لقناة MINORA على تلجرام','channel','https://t.me/minoraapp',30000,'telegram','@minoraapp',time.time()))
   c.execute("INSERT INTO config VALUES('economy_v2','1')")
+ if not c.execute("SELECT 1 FROM config WHERE key='referral_open_v1'").fetchone():
+  c.execute("INSERT OR REPLACE INTO config(key,value) VALUES('referral_qualify','register')")
+  for (ruid,) in c.execute('SELECT id FROM users WHERE referrer_id IS NOT NULL AND qualified=0').fetchall(): qualify_referral(c,ruid)
+  c.execute("INSERT OR REPLACE INTO config(key,value) VALUES('referral_open_v1','1')")
  if not c.execute("SELECT 1 FROM config WHERE key='channel_v1'").fetchone():
   c.execute("UPDATE tasks SET url='https://t.me/minoraapp',chat_id='@minoraapp',reward=30000,active=1 WHERE kind='channel'")
   c.execute("INSERT INTO config VALUES('channel_v1','1')")
