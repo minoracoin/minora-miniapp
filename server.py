@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MINORA (MNR) Telegram Mini App backend. Python stdlib + SQLite only.
 MNR balances are internal reward points, not an issued cryptocurrency."""
-import hashlib, hmac, json, os, re, secrets, sqlite3, time, urllib.parse, urllib.request
+import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -157,6 +157,16 @@ def telegram_member(chat_id,uid):
   return data.get('result',{}).get('status') in ('member','administrator','creator')
  except Exception: return None
 
+def tg_api(method,**kw):
+ req=urllib.request.Request(f'https://api.telegram.org/bot{BOT_TOKEN}/{method}',data=json.dumps(kw).encode(),headers={'Content-Type':'application/json'})
+ with urllib.request.urlopen(req,timeout=10) as r: return json.load(r)
+def webhook_secret(): return hmac.new(BOT_TOKEN.encode(),b'minora-webhook',hashlib.sha256).hexdigest()[:32]
+def setup_webhook():
+ if not BOT_TOKEN or not WEBAPP_URL: return
+ for _ in range(5):
+  try: tg_api('setWebhook',url=WEBAPP_URL.rstrip('/')+'/telegram-webhook',secret_token=webhook_secret(),allowed_updates=['message']); print('webhook set'); return
+  except Exception as e: print('webhook error',e); time.sleep(5)
+
 class H(BaseHTTPRequestHandler):
  def log_message(self,*a): pass
  def send_json(self,obj,code=200):
@@ -210,6 +220,15 @@ class H(BaseHTTPRequestHandler):
   b=f.read_bytes(); self.send_response(200); self.send_header('Content-Type',ctype); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
  def do_POST(self):
   p=urllib.parse.urlparse(self.path).path; data=self.body(); c=db()
+  if p=='/telegram-webhook':
+   if BOT_TOKEN and not hmac.compare_digest(self.headers.get('X-Telegram-Bot-Api-Secret-Token',''),webhook_secret()): return self.send_json({'error':'bad secret'},403)
+   m=data.get('message') or {}; text=m.get('text',''); chat=(m.get('chat') or {}).get('id')
+   if chat and text.startswith('/start') and BOT_TOKEN and WEBAPP_URL:
+    param=text.split(maxsplit=1)[1] if ' ' in text else ''
+    app_url=WEBAPP_URL+(('?start='+urllib.parse.quote(param)) if param else '')
+    try: tg_api('sendMessage',chat_id=chat,text='⛏️ MINORA (MNR)\nTap • Mine • Earn • Grow\n\nافتح التطبيق وابدأ التعدين 👇',reply_markup={'inline_keyboard':[[{'text':'🚀 Open MINORA | افتح مينورا','web_app':{'url':app_url}}]]})
+    except Exception: pass
+   return self.send_json({'ok':True})
   # Signed ad provider callback (no user auth; HMAC secret required)
   if p=='/api/ads/callback':
    if not AD_WEBHOOK_SECRET: return self.send_json({'error':'ad provider not configured'},503)
@@ -388,5 +407,5 @@ class H(BaseHTTPRequestHandler):
   raise ValueError('admin route not found')
 
 if __name__=='__main__':
- init_db(); print(f'MINORA running on http://0.0.0.0:{PORT} demo={DEMO_MODE}')
+ init_db(); threading.Thread(target=setup_webhook,daemon=True).start(); print(f'MINORA running on http://0.0.0.0:{PORT} demo={DEMO_MODE}')
  ThreadingHTTPServer(('0.0.0.0',PORT),H).serve_forever()
