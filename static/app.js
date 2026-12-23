@@ -62,7 +62,7 @@ window.watchAd=async()=>{try{const j=await api('/api/ads/start',{});adSession=j.
   if(sec<=0){clearInterval(iv);if(j.demo)await act('/api/ads/demo-complete',{external_id:adSession},'📺 +MNR');
    else box.innerHTML='<p class="muted">Reward arrives after provider verification.</p>'}},1000)}catch(e){toast(e.message)}};
 function friends(){const u=S.user;document.getElementById('app').innerHTML=`<h2>👥 ${t('friendsT')}</h2>
- <section class="card"><p class="muted">${lang==='ar'?'ادعُ صديقك واربح +10,000 MNR عند تأهله':'Invite a friend and earn +10,000 MNR when they qualify'}</p>
+ <section class="card"><p class="muted">${lang==='ar'?'ادعُ صديقك واربح +10,000 MNR بمجرد فتحه التطبيق':'Invite a friend and earn +10,000 MNR as soon as they open the app'}</p>
  <input readonly value="${esc(u.referral_link)}"><div class="row"><button class="btn" onclick="navigator.clipboard.writeText('${esc(u.referral_link)}');toast('✅')">${t('copy')}</button>
  <button class="btn gold" onclick="shareRef()">${t('share')}</button></div></section>
  <div class="grid"><div class="stat">${t('invited')}<br><b>${u.referrals}</b></div><div class="stat">${t('refEarn')}<br><b>${fmt(u.referral_earnings)}</b></div></div>
