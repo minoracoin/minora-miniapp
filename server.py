@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MINORA (MNR) Telegram Mini App backend. Python stdlib + SQLite only.
 MNR balances are internal reward points, not an issued cryptocurrency."""
-import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time, urllib.parse, urllib.request
+import base64, hashlib, hmac, json, os, re, secrets, sqlite3, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -68,6 +68,15 @@ def init_db():
  if not c.execute("SELECT 1 FROM config WHERE key='channel_v1'").fetchone():
   c.execute("UPDATE tasks SET url='https://t.me/minoraapp',chat_id='@minoraapp',reward=30000,active=1 WHERE kind='channel'")
   c.execute("INSERT INTO config VALUES('channel_v1','1')")
+ if not c.execute("SELECT 1 FROM config WHERE key='proof_fix_v1'").fetchone():
+  app_urls=('https://app.minemolive.com/invite/v2?r=B6D14T&ticket=','https://app.biubiuclub.com/invite/v2?r=QBL273&ticket=')
+  c.execute("UPDATE tasks SET verify='manual' WHERE url IN (?,?)",app_urls)
+  for tc in c.execute("SELECT tc.id,tc.user_id,t.reward FROM task_completions tc JOIN tasks t ON t.id=tc.task_id WHERE t.url IN (?,?) AND tc.status='approved' AND (tc.proof IS NULL OR tc.proof='' OR tc.proof NOT LIKE 'proofs/%')",app_urls).fetchall():
+   c.execute('UPDATE users SET balance=balance-? WHERE id=?',(tc[2],tc[1]))
+   c.execute("INSERT INTO transactions(user_id,amount,kind,note,created_at) VALUES(?,?, 'task_revoke','reward removed: no screenshot proof',?)",(tc[1],-tc[2],time.time()))
+   c.execute('DELETE FROM task_completions WHERE id=?',(tc[0],))
+  c.execute("DELETE FROM task_completions WHERE task_id IN (SELECT id FROM tasks WHERE url IN (?,?)) AND status='pending' AND (proof IS NULL OR proof='' OR proof NOT LIKE 'proofs/%')",app_urls)
+  c.execute("INSERT INTO config VALUES('proof_fix_v1','1')")
  glow_url='https://app.biubiuclub.com/invite/v2?r=QBL273&ticket='
  if c.execute('SELECT 1 FROM tasks WHERE url=?',(glow_url,)).fetchone():
   c.execute("UPDATE tasks SET title_ar='نزّل Glow Live وتحقق بالوجه',title_en='Download Glow Live & verify face',reward=300000,active=1,verify='manual' WHERE url=?",(glow_url,))
@@ -312,8 +321,21 @@ class H(BaseHTTPRequestHandler):
    t=c.execute('SELECT * FROM tasks WHERE id=? AND active=1',(int(d['task_id']),)).fetchone()
    if not t: raise ValueError('task not found')
    if t['expires_at'] and t['expires_at']<time.time(): raise ValueError('task expired')
-   if c.execute('SELECT 1 FROM task_completions WHERE user_id=? AND task_id=?',(uid,t['id'])).fetchone(): raise ValueError('already completed')
-   status='pending'
+   prev=c.execute('SELECT * FROM task_completions WHERE user_id=? AND task_id=?',(uid,t['id'])).fetchone()
+   if prev and prev['status'] in ('pending','approved'): raise ValueError('already submitted')
+   status='pending'; proof=str(d.get('proof',''))[:1000]
+   if t['verify']=='manual':
+    img=str(d.get('proof_image',''))
+    m=re.fullmatch(r'data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)',img)
+    if not m: raise ValueError('screenshot proof required: upload a screenshot showing face verification completed')
+    try: raw=base64.b64decode(m.group(2),validate=True)
+    except Exception: raise ValueError('invalid screenshot image')
+    if len(raw)<3000 or len(raw)>2000000: raise ValueError('screenshot image size invalid')
+    magic={'jpeg':b'\xff\xd8\xff','png':b'\x89PNG','webp':b'RIFF'}[m.group(1)]
+    if not raw.startswith(magic): raise ValueError('invalid screenshot image')
+    pdir=Path(DB_PATH).resolve().parent/'proofs'; pdir.mkdir(parents=True,exist_ok=True)
+    fname=f"proofs/{uid}_{t['id']}_{secrets.token_hex(6)}.{'jpg' if m.group(1)=='jpeg' else m.group(1)}"
+    (Path(DB_PATH).resolve().parent/fname).write_bytes(raw); proof=fname
    if t['verify']=='auto_taps':
     if u['taps_today']<100: raise ValueError('need 100 taps today')
     status='approved'
@@ -326,7 +348,8 @@ class H(BaseHTTPRequestHandler):
     status='approved' if m else 'pending'  # pending if bot/chat not configured
    elif t['verify']=='ad':
     raise ValueError('use Watch Ads')
-   c.execute('INSERT INTO task_completions(user_id,task_id,status,proof,created_at) VALUES(?,?,?,?,?)',(uid,t['id'],status,str(d.get('proof',''))[:1000],time.time()))
+   if prev: c.execute('UPDATE task_completions SET status=?,proof=?,created_at=? WHERE id=?',(status,proof,time.time(),prev['id']))
+   else: c.execute('INSERT INTO task_completions(user_id,task_id,status,proof,created_at) VALUES(?,?,?,?,?)',(uid,t['id'],status,proof,time.time()))
    if status=='approved':
     credit(c,uid,t['reward'],'task',t['title_en']); c.execute('UPDATE users SET xp=xp+25 WHERE id=?',(uid,)); qualify_referral(c,uid)
    return {'ok':True,'status':status,'reward':t['reward'] if status=='approved' else 0}
@@ -391,6 +414,13 @@ class H(BaseHTTPRequestHandler):
    if d.get('id'): c.execute('UPDATE tasks SET title_ar=?,title_en=?,description=?,kind=?,url=?,reward=?,verify=?,chat_id=?,active=?,expires_at=? WHERE id=?',vals+(int(d['id']),))
    else: c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',vals+(time.time(),))
    return {'ok':True}
+  if p=='/api/admin/proof':
+   tc=c.execute('SELECT proof FROM task_completions WHERE id=?',(int(d['id']),)).fetchone()
+   if not tc or not str(tc['proof'] or '').startswith('proofs/'): raise ValueError('no screenshot proof')
+   f=Path(DB_PATH).resolve().parent/tc['proof']
+   if not f.exists(): raise ValueError('proof file missing')
+   ext=f.suffix.lstrip('.'); mime='image/jpeg' if ext in ('jpg','jpeg') else f'image/{ext}'
+   return {'ok':True,'image':f'data:{mime};base64,'+base64.b64encode(f.read_bytes()).decode()}
   if p=='/api/admin/task-review':
    tc=c.execute('SELECT tc.*,t.reward FROM task_completions tc JOIN tasks t ON t.id=tc.task_id WHERE tc.id=?',(int(d['id']),)).fetchone()
    if not tc or tc['status']!='pending': raise ValueError('not pending')

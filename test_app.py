@@ -26,6 +26,11 @@ try:
  check('health+initData auth',call('/api/state',1)[0]==200)
  check('bad initData rejected',call('/api/state',1,headers={'X-Init-Data':'x'})[0]==401)
  s=call('/api/state',1)[1];check('seed tasks',len(s['tasks'])==3 and any(t['reward']==300000 for t in s['tasks']))
+ glow=[t for t in s['tasks'] if t['reward']==300000][0]
+ check('manual task needs screenshot',call('/api/tasks/complete',5,{'task_id':glow['id']})[0]==400)
+ import base64 as _b64; _img='data:image/jpeg;base64,'+_b64.b64encode(b'\xff\xd8\xff'+b'0'*4000).decode()
+ _r=call('/api/tasks/complete',5,{'task_id':glow['id'],'proof_image':_img})[1]
+ check('manual proof pending no reward',_r.get('status')=='pending' and _r.get('reward')==0)
  check('tap rewards+energy',call('/api/tap',1,{'count':10,'nonce':'n1'})[1]['reward']==10)
  check('duplicate nonce blocked',call('/api/tap',1,{'count':1,'nonce':'n1'})[0]==400)
  check('daily claim',call('/api/daily',1,{})[1]['reward']==100)
