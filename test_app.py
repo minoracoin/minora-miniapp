@@ -49,15 +49,15 @@ try:
  with urllib.request.urlopen(req) as r:ad=json.load(r)
  check('verified ad callback reward',ad['reward']==250)
  # upgrade + wallet: grant via admin adjust, upgrade, withdraw reject refunds, approve pays
- check('admin adjust',call('/api/admin/user',1,{'user_id':1,'adjust':1000000})[0]==200)
+ check('admin adjust',call('/api/admin/user',1,{'user_id':1,'adjust':3000000})[0]==200)
  check('non-admin blocked',call('/api/admin/stats',2,{})[0]==400)
  check('upgrade',call('/api/upgrade',1,{'kind':'tap'})[0]==200)
  check('ton connect',call('/api/wallet/ton',1,{'address':'UQ'+'A'*46})[0]==200)
  bal=call('/api/state',1)[1]['user']['balance']
- check('withdraw request',call('/api/wallet/withdraw',1,{'amount':500000})[0]==200)
+ check('withdraw request',call('/api/wallet/withdraw',1,{'amount':1000000,'method':'ton'})[0]==200)
  w=call('/api/admin/stats',1,{})[1]['withdrawals'][0]
  check('withdraw reject refunds',call('/api/admin/withdraw-review',1,{'id':w['id'],'approve':False})[0]==200 and abs(call('/api/state',1)[1]['user']['balance']-bal)<.01)
- call('/api/wallet/withdraw',1,{'amount':500000});w=call('/api/admin/stats',1,{})[1]['withdrawals'][0]
+ call('/api/wallet/withdraw',1,{'amount':1000000,'method':'ton'});w=call('/api/admin/stats',1,{})[1]['withdrawals'][0]
  check('withdraw approve',call('/api/admin/withdraw-review',1,{'id':w['id'],'approve':True})[0]==200)
  check('admin config',call('/api/admin/config',1,{'config':{'tap_reward':'2'}})[0]==200)
  check('admin ban',call('/api/admin/user',1,{'user_id':4,'banned':True})[0]==200 and call('/api/state',4)[1]['user']['banned'])

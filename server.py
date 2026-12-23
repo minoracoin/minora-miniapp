@@ -19,7 +19,7 @@ DEFAULTS={
  'tap_reward':'1','energy_max':'1000','energy_regen_per_sec':'1',
  'referral_reward':'10000','referral_l1_pct':'10','referral_l2_pct':'0','referral_l3_pct':'0',
  'referral_qualify':'register','ad_reward':'250','ad_daily_limit':'10',
- 'min_withdraw':'500000','withdraw_enabled':'1','deposit_enabled':'0',
+ 'min_withdraw':'1000000','mnr_per_usd':'200000','withdraw_enabled':'1','deposit_enabled':'0',
  'daily_rewards':'100,150,250,400,600,900,1500','announcement':'Welcome to MINORA! Tap, Mine, Earn, Grow. MNR are internal reward points until official launch.'}
 RATE={}
 
@@ -41,6 +41,11 @@ def init_db():
  CREATE TABLE IF NOT EXISTS announcements(id INTEGER PRIMARY KEY AUTOINCREMENT,text TEXT,created_at REAL);
  ''')
  for k,v in DEFAULTS.items(): c.execute('INSERT OR IGNORE INTO config VALUES(?,?)',(k,v))
+ for tbl,col,typ in [('users','bnb_address','TEXT'),('withdrawals','method','TEXT'),('withdrawals','network','TEXT'),('withdrawals','usd_value','REAL'),('withdrawals','payout_amount','REAL')]:
+  if col not in [r[1] for r in c.execute(f'PRAGMA table_info({tbl})')]: c.execute(f'ALTER TABLE {tbl} ADD COLUMN {col} {typ}')
+ if not c.execute("SELECT 1 FROM config WHERE key='exchange_v1'").fetchone():
+  for k,v in [('min_withdraw','1000000'),('mnr_per_usd','200000')]: c.execute('INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(k,v))
+  c.execute("INSERT INTO config VALUES('exchange_v1','1')")
  if not c.execute('SELECT 1 FROM tasks LIMIT 1').fetchone():
   now=time.time(); seed=[
    ('انضم لقناة MINORA','Join MINORA channel','انضم لقناة MINORA على تلجرام','channel','https://t.me/minoraapp',30000,'telegram','@minoraapp'),
@@ -145,7 +150,7 @@ def public_user(c,u):
   total_mined=u['total_mined'],xp=u['xp'],level=level_of(u['xp']),energy=e,energy_max=mx,
   tap_reward=cfgn(c,'tap_reward')*u['tap_level']*u['multiplier_level'],tap_level=u['tap_level'],energy_level=u['energy_level'],
   multiplier_level=u['multiplier_level'],vip=u['vip'],vip_name=vip_name(u['vip']),banned=bool(u['banned']),
-  ton_address=u['ton_address'] or '',created_at=u['created_at'],taps_today=u['taps_today'],daily_streak=u['daily_streak'],
+  ton_address=u['ton_address'] or '',bnb_address=(u['bnb_address'] or '') if 'bnb_address' in u.keys() else '',created_at=u['created_at'],taps_today=u['taps_today'],daily_streak=u['daily_streak'],
   last_daily=u['last_daily'],referrals=refs,referral_earnings=ref_earn,tasks_done=tasks_done,
   referral_link=f"https://t.me/{BOT_USERNAME}?start=ref_{u['id']}",is_admin=u['id'] in ADMIN_IDS or (DEMO_MODE and os.environ.get('DEMO_ADMIN','1')=='1'))
 
@@ -332,16 +337,27 @@ class H(BaseHTTPRequestHandler):
    addr=str(d.get('address','')).strip()
    if not re.fullmatch(r'[A-Za-z0-9_-]{40,70}',addr): raise ValueError('invalid TON address')
    c.execute('UPDATE users SET ton_address=? WHERE id=?',(addr,uid)); return {'ok':True}
+  if p=='/api/wallet/bnb':
+   addr=str(d.get('address','')).strip()
+   if not re.fullmatch(r'0x[0-9a-fA-F]{40}',addr): raise ValueError('invalid BNB (BEP20) address')
+   c.execute('UPDATE users SET bnb_address=? WHERE id=?',(addr,uid)); return {'ok':True}
   if p=='/api/wallet/withdraw':
-   amt=float(d.get('amount',0)); addr=str(d.get('address') or u['ton_address'] or '').strip()
+   amt=float(d.get('amount',0)); method=str(d.get('method','usdt')).lower()
    if cfg(c,'withdraw_enabled')!='1': raise ValueError('withdrawals disabled')
-   if amt<cfgn(c,'min_withdraw'): raise ValueError('below minimum withdrawal')
+   if amt<cfgn(c,'min_withdraw'): raise ValueError('below minimum exchange: 1,000,000 MNR')
    if amt>u['balance']: raise ValueError('insufficient balance')
-   if not addr: raise ValueError('TON address required')
-   credit(c,uid,-amt,'withdrawal_hold','withdrawal requested')
+   usd=round(amt/cfgn(c,'mnr_per_usd'),2)
+   if method=='usdt':
+    addr=str(d.get('address') or u['bnb_address'] or '').strip(); network='BNB Smart Chain (BEP20)'; payout=usd
+    if not re.fullmatch(r'0x[0-9a-fA-F]{40}',addr): raise ValueError('valid USDT BEP20 address required (0x...)')
+   elif method=='ton':
+    addr=str(d.get('address') or u['ton_address'] or '').strip(); network='TON'; payout=None
+    if not re.fullmatch(r'[A-Za-z0-9_-]{40,70}',addr): raise ValueError('valid TON address required')
+   else: raise ValueError('choose USDT (BNB) or TON')
+   credit(c,uid,-amt,'withdrawal_hold',f'exchange {amt:.0f} MNR -> {usd} USD via {method.upper()}')
    c.execute('UPDATE users SET pending=pending+? WHERE id=?',(amt,uid))
-   c.execute('INSERT INTO withdrawals(user_id,amount,address,status,created_at) VALUES(?,?,?,? ,?)',(uid,amt,addr,'pending',time.time()))
-   return {'ok':True,'status':'pending'}
+   c.execute('INSERT INTO withdrawals(user_id,amount,address,status,created_at,method,network,usd_value,payout_amount) VALUES(?,?,?,?,?,?,?,?,?)',(uid,amt,addr,'pending',time.time(),method,network,usd,payout))
+   return {'ok':True,'status':'pending','usd_value':usd,'method':method,'network':network}
   if p.startswith('/api/admin/'):
    if not (uid in ADMIN_IDS or (DEMO_MODE and os.environ.get('DEMO_ADMIN','1')=='1')): raise ValueError('admin only')
    return self.admin(c,u,p,d)
