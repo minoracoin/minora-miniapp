@@ -25,7 +25,7 @@ try:
   except Exception:time.sleep(.1)
  check('health+initData auth',call('/api/state',1)[0]==200)
  check('bad initData rejected',call('/api/state',1,headers={'X-Init-Data':'x'})[0]==401)
- s=call('/api/state',1)[1];check('seed tasks',len(s['tasks'])>=6)
+ s=call('/api/state',1)[1];check('seed tasks',len(s['tasks'])==2)
  check('tap rewards+energy',call('/api/tap',1,{'count':10,'nonce':'n1'})[1]['reward']==10)
  check('duplicate nonce blocked',call('/api/tap',1,{'count':1,'nonce':'n1'})[0]==400)
  check('daily claim',call('/api/daily',1,{})[1]['reward']==100)
@@ -34,12 +34,13 @@ try:
  call('/api/state',2,headers={'X-Init-Data':init(2,'two','ref_1'),'X-Start-Param':'ref_1'})
  call('/api/state',3,headers={'X-Init-Data':init(3,'three','ref_2'),'X-Start-Param':'ref_2'})
  check('self referral ignored',call('/api/state',4,headers={'X-Init-Data':init(4,'four','ref_4'),'X-Start-Param':'ref_4'})[1]['user']['referrals']==0)
- tasks=call('/api/state',3)[1]['tasks']; link=[t for t in tasks if t['verify']=='link_timer'][0]
- check('task complete',call('/api/tasks/complete',3,{'task_id':link['id'],'waited':11})[0]==200)
+ tasks=call('/api/state',3)[1]['tasks']; link=[t for t in tasks if t['kind']=='channel'][0]
+ check('task complete',call('/api/tasks/complete',3,{'task_id':link['id']})[0]==200)
+ pend=call('/api/admin/stats',1,{})[1]['pending_tasks'][0];call('/api/admin/task-review',1,{'id':pend['id'],'approve':True})
  check('task duplicate blocked',call('/api/tasks/complete',3,{'task_id':link['id'],'waited':11})[0]==400)
  u2=call('/api/state',2)[1]['user'];u1=call('/api/state',1)[1]['user']
- check('referral L1 reward',u2['referral_earnings']>=500)
- check('referral L2 reward',u1['referral_earnings']>=25)
+ check('referral L1 reward',u2['referral_earnings']>=10000)
+ check('referral L2 disabled',u1['referral_earnings']==0)
  # ads: unverified demo-complete blocked in prod; signed callback rewards once
  ext=call('/api/ads/start',1,{})[1]['external_id']
  check('unverified ad no reward',call('/api/ads/demo-complete',1,{'external_id':ext})[0]==400)
@@ -48,15 +49,15 @@ try:
  with urllib.request.urlopen(req) as r:ad=json.load(r)
  check('verified ad callback reward',ad['reward']==250)
  # upgrade + wallet: grant via admin adjust, upgrade, withdraw reject refunds, approve pays
- check('admin adjust',call('/api/admin/user',1,{'user_id':1,'adjust':50000})[0]==200)
+ check('admin adjust',call('/api/admin/user',1,{'user_id':1,'adjust':1000000})[0]==200)
  check('non-admin blocked',call('/api/admin/stats',2,{})[0]==400)
  check('upgrade',call('/api/upgrade',1,{'kind':'tap'})[0]==200)
  check('ton connect',call('/api/wallet/ton',1,{'address':'UQ'+'A'*46})[0]==200)
  bal=call('/api/state',1)[1]['user']['balance']
- check('withdraw request',call('/api/wallet/withdraw',1,{'amount':10000})[0]==200)
+ check('withdraw request',call('/api/wallet/withdraw',1,{'amount':500000})[0]==200)
  w=call('/api/admin/stats',1,{})[1]['withdrawals'][0]
  check('withdraw reject refunds',call('/api/admin/withdraw-review',1,{'id':w['id'],'approve':False})[0]==200 and abs(call('/api/state',1)[1]['user']['balance']-bal)<.01)
- call('/api/wallet/withdraw',1,{'amount':10000});w=call('/api/admin/stats',1,{})[1]['withdrawals'][0]
+ call('/api/wallet/withdraw',1,{'amount':500000});w=call('/api/admin/stats',1,{})[1]['withdrawals'][0]
  check('withdraw approve',call('/api/admin/withdraw-review',1,{'id':w['id'],'approve':True})[0]==200)
  check('admin config',call('/api/admin/config',1,{'config':{'tap_reward':'2'}})[0]==200)
  check('admin ban',call('/api/admin/user',1,{'user_id':4,'banned':True})[0]==200 and call('/api/state',4)[1]['user']['banned'])

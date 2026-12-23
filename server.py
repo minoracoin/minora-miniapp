@@ -17,9 +17,9 @@ PORT=int(os.environ.get('PORT','8080'))
 DEFAULTS={
  'coin_name':'MINORA','coin_symbol':'MNR','total_supply':'1000000000',
  'tap_reward':'1','energy_max':'1000','energy_regen_per_sec':'1',
- 'referral_reward':'500','referral_l1_pct':'10','referral_l2_pct':'5','referral_l3_pct':'2',
+ 'referral_reward':'10000','referral_l1_pct':'10','referral_l2_pct':'0','referral_l3_pct':'0',
  'referral_qualify':'first_task','ad_reward':'250','ad_daily_limit':'10',
- 'min_withdraw':'10000','withdraw_enabled':'1','deposit_enabled':'0',
+ 'min_withdraw':'500000','withdraw_enabled':'1','deposit_enabled':'0',
  'daily_rewards':'100,150,250,400,600,900,1500','announcement':'Welcome to MINORA! Tap, Mine, Earn, Grow. MNR are internal reward points until official launch.'}
 RATE={}
 
@@ -43,16 +43,22 @@ def init_db():
  for k,v in DEFAULTS.items(): c.execute('INSERT OR IGNORE INTO config VALUES(?,?)',(k,v))
  if not c.execute('SELECT 1 FROM tasks LIMIT 1').fetchone():
   now=time.time(); seed=[
-   ('انضم لقناة MINORA','Join MINORA channel','Join our Telegram channel','channel','https://t.me/',500,'telegram',''),
-   ('انضم لمجموعة MINORA','Join MINORA group','Join our Telegram group','group','https://t.me/',500,'telegram',''),
-   ('تابعنا على X','Follow us on X','Follow and submit proof','social','https://x.com/',300,'manual',''),
-   ('مهمة يومية: 100 نقرة','Daily: 100 taps','Tap 100 times today','daily','',200,'auto_taps',''),
-   ('عرض خاص محدود','Limited special mission','Complete before expiry','limited','https://t.me/',1000,'link_timer',''),
-   ('شاهد إعلانًا واربح','Watch ad & earn','Rewarded ad','ads','',250,'ad','')]
+   ('انضم لقناة MINORA','Join MINORA channel','انضم لقناة MINORA على تلجرام','channel','https://t.me/minoraapp',30000,'telegram','@minoraapp'),
+   ('نزّل التطبيق وتحقق بالوجه','Download app & verify face','نزّل تطبيق MineMo Live من الرابط، أكمل التحقق بالوجه وتفعيل الحساب، ثم أرسل إثبات الإتمام للمراجعة','social','https://app.minemolive.com/invite/v2?r=B6D14T&ticket=',200000,'manual','')]
   for a,b,d,k,u,r,v,ch in seed:
-   c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)',(a,b,d,k,u,r,v,ch,now+7*86400 if k=='limited' else None,now))
- if not c.execute("SELECT 1 FROM tasks WHERE url=?",('https://app.minemolive.com/invite/v2?r=B6D14T&ticket=',)).fetchone():
-  c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,NULL,?)',('نزّل التطبيق وتحقق بالوجه','Download app & verify face','نزّل تطبيق MineMo Live من الرابط، أكمل التحقق بالوجه وتفعيل الحساب، ثم أرسل إثبات الإتمام للمراجعة','social','https://app.minemolive.com/invite/v2?r=B6D14T&ticket=',20000,'manual','',time.time()))
+   c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,NULL,?)',(a,b,d,k,u,r,v,ch,now))
+ if not c.execute("SELECT 1 FROM config WHERE key='economy_v2'").fetchone():
+  for k,v in [('referral_reward','10000'),('referral_l2_pct','0'),('referral_l3_pct','0'),('min_withdraw','500000')]:
+   c.execute('INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(k,v))
+  c.execute("UPDATE tasks SET active=0 WHERE url<>'https://app.minemolive.com/invite/v2?r=B6D14T&ticket=' AND kind<>'channel'")
+  c.execute("UPDATE tasks SET reward=200000,active=1 WHERE url='https://app.minemolive.com/invite/v2?r=B6D14T&ticket='")
+  c.execute("UPDATE tasks SET reward=30000,active=1 WHERE kind='channel'")
+  if not c.execute("SELECT 1 FROM tasks WHERE kind='channel'").fetchone():
+   c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,NULL,?)',('انضم لقناة MINORA','Join MINORA channel','انضم لقناة MINORA على تلجرام','channel','https://t.me/minoraapp',30000,'telegram','@minoraapp',time.time()))
+  c.execute("INSERT INTO config VALUES('economy_v2','1')")
+ if not c.execute("SELECT 1 FROM config WHERE key='channel_v1'").fetchone():
+  c.execute("UPDATE tasks SET url='https://t.me/minoraapp',chat_id='@minoraapp',reward=30000,active=1 WHERE kind='channel'")
+  c.execute("INSERT INTO config VALUES('channel_v1','1')")
  if not c.execute('SELECT 1 FROM announcements LIMIT 1').fetchone():
   c.execute('INSERT INTO announcements(text,created_at) VALUES(?,?)',(DEFAULTS['announcement'],time.time()))
  c.commit(); c.close()
@@ -143,7 +149,7 @@ def telegram_member(chat_id,uid):
  if not BOT_TOKEN or not chat_id: return None
  try:
   url=f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id={urllib.parse.quote(str(chat_id))}&user_id={uid}"
-  with urllib.request.urlopen(url,timeout=8) as r: data=json.load(r)
+  with urllib.request.urlopen(url,timeout=3) as r: data=json.load(r)
   return data.get('result',{}).get('status') in ('member','administrator','creator')
  except Exception: return None
 
