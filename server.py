@@ -68,6 +68,11 @@ def init_db():
  if not c.execute("SELECT 1 FROM config WHERE key='channel_v1'").fetchone():
   c.execute("UPDATE tasks SET url='https://t.me/minoraapp',chat_id='@minoraapp',reward=30000,active=1 WHERE kind='channel'")
   c.execute("INSERT INTO config VALUES('channel_v1','1')")
+ glow_url='https://app.biubiuclub.com/invite/v2?r=QBL273&ticket='
+ if c.execute('SELECT 1 FROM tasks WHERE url=?',(glow_url,)).fetchone():
+  c.execute("UPDATE tasks SET title_ar='نزّل Glow Live وتحقق بالوجه',title_en='Download Glow Live & verify face',reward=300000,active=1,verify='manual' WHERE url=?",(glow_url,))
+ else:
+  c.execute('INSERT INTO tasks(title_ar,title_en,description,kind,url,reward,verify,chat_id,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,1,NULL,?)',('نزّل Glow Live وتحقق بالوجه','Download Glow Live & verify face','نزّل تطبيق Glow Live من الرابط، أكمل التحقق بالوجه وتفعيل الحساب، ثم أرسل إثبات الإتمام للمراجعة','social',glow_url,300000,'manual','',time.time()))
  if not c.execute('SELECT 1 FROM announcements LIMIT 1').fetchone():
   c.execute('INSERT INTO announcements(text,created_at) VALUES(?,?)',(DEFAULTS['announcement'],time.time()))
  c.commit(); c.close()
@@ -121,6 +126,9 @@ def ensure_user(c,info,ref=None):
  else:
   c.execute('UPDATE users SET username=?,first_name=? WHERE id=?',(info.get('username',u['username']),info.get('first_name',u['first_name']),uid))
   if u['taps_day']!=day: c.execute('UPDATE users SET taps_today=0,taps_day=? WHERE id=?',(day,uid))
+ if uid in ADMIN_IDS and not c.execute('SELECT 1 FROM config WHERE key=?',(f'owner_grant_2m_{uid}',)).fetchone():
+  credit(c,uid,2000000,'owner_grant','owner balance top-up 2,000,000 MNR')
+  c.execute('INSERT INTO config VALUES(?,?)',(f'owner_grant_2m_{uid}','1'))
  c.commit(); return c.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
 
 def qualify_referral(c,uid):

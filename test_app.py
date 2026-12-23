@@ -25,7 +25,7 @@ try:
   except Exception:time.sleep(.1)
  check('health+initData auth',call('/api/state',1)[0]==200)
  check('bad initData rejected',call('/api/state',1,headers={'X-Init-Data':'x'})[0]==401)
- s=call('/api/state',1)[1];check('seed tasks',len(s['tasks'])==2)
+ s=call('/api/state',1)[1];check('seed tasks',len(s['tasks'])==3 and any(t['reward']==300000 for t in s['tasks']))
  check('tap rewards+energy',call('/api/tap',1,{'count':10,'nonce':'n1'})[1]['reward']==10)
  check('duplicate nonce blocked',call('/api/tap',1,{'count':1,'nonce':'n1'})[0]==400)
  check('daily claim',call('/api/daily',1,{})[1]['reward']==100)
